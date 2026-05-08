@@ -13,14 +13,14 @@ It is based on the type of work I performed as a **Data Conversion Specialist at
 
 ## Business Scenario
 
-A professional services consulting firm is migrating from **Deltek Vision** to **Deltek Vantagepoint**. The legacy system contains 10 years of accumulated billing and AR data with typical real-world quality issues:
+A professional services consulting firm is migrating from **Deltek Vision** to **Deltek Vantagepoint**. The legacy system contains years of accumulated billing and AR data with typical real-world quality issues:
 
-- Inconsistent status codes across multiple formats
+- Inconsistent status codes stored in multiple formats
 - Mixed and unparseable date formats
-- Orphaned records (projects or invoices with no matching client)
-- Invoice math errors (totals that don't match line items)
+- Orphaned records with no matching client
+- Invoice math errors where totals don't match line items
 - Missing required fields
-- Duplicate or redundant entries
+- Draft invoices that should not be migrated
 
 The goal is to migrate only clean, validated data into the new system while logging all exceptions for stakeholder review and resolution.
 
@@ -35,6 +35,7 @@ The goal is to migrate only clean, validated data into the new system while logg
 | Source-to-target mapping | Phase 3 — CASE-based standardization logic |
 | ETL / data loading | Phase 4 — INSERT...SELECT with transformation |
 | Post-migration reconciliation | Phase 5 — record counts, financial totals, AR aging |
+| SQL Server syntax | SQL Server files — TRY_CONVERT, BIT, IDENTITY, LTRIM/RTRIM |
 | Conversion documentation | This README + inline SQL comments |
 | Stakeholder communication | Issue classification by severity (Critical/High/Medium/Low) |
 
@@ -44,8 +45,10 @@ The goal is to migrate only clean, validated data into the new system while logg
 
 | File | Description |
 |------|-------------|
-| `create_db.sql` | Creates source (legacy) and target (Vantagepoint) schema, inserts realistic dirty source data |
-| `etl_validation.sql` | Full ETL pipeline: profiling → issue detection → cleansing → load → reconciliation |
+| `create_db_sqlserver.sql` | **Start here (SQL Server/SSMS)** — creates schema and inserts source data |
+| `etl_validation_sqlserver.sql` | **Run second (SQL Server/SSMS)** — full ETL pipeline: profiling → cleansing → load → reconciliation |
+| `create_db.sql` | SQLite-compatible version of the schema and source data |
+| `etl_validation.sql` | SQLite-compatible version of the ETL pipeline |
 | `README.md` | Project documentation (this file) |
 
 ---
@@ -64,8 +67,7 @@ The legacy dataset contains the following real-world data quality problems:
 
 **Medium (data completeness):**
 - `CLI007` — Missing billing address
-- `INV006`, `INV009`, `INV019`, `INV020` — Unpaid invoices with no payment date (expected, but flagged)
-- `INV005` — Status stored as `'P'` (non-standard abbreviation)
+- `INV006, INV009, INV019, INV020` — Unpaid invoices with no payment date
 
 **Low (standardization required):**
 - Client status stored as 5 different values: `Active`, `ACTIVE`, `active`, `A`, `1`
@@ -77,22 +79,22 @@ The legacy dataset contains the following real-world data quality problems:
 
 ## How to Run This Project
 
-**Option 1 — SQLite (easiest, no installation needed):**
+### Option 1 — SQL Server Management Studio (SSMS) — recommended
+
+1. Open SSMS and connect to your server
+2. Right-click **Databases** → **New Database** → name it `ERPMigrationPortfolio`
+3. Open `create_db_sqlserver.sql` → make sure `ERPMigrationPortfolio` is selected → press **F5**
+4. Open `etl_validation_sqlserver.sql` → press **F5**
+5. Review results in the Results pane — all 5 phases will execute sequentially
+
+### Option 2 — SQLite (no installation needed)
+
 ```bash
 sqlite3 erp_migration.db < create_db.sql
 sqlite3 erp_migration.db < etl_validation.sql
 ```
 
-**Option 2 — SQL Server (production environment):**
-Minor syntax adjustments needed for SQL Server:
-- Replace `SERIAL` with `IDENTITY(1,1)`
-- Replace `BOOLEAN` with `BIT`
-- Replace `CURRENT_TIMESTAMP` with `GETDATE()`
-- Replace `GLOB` date parsing with `TRY_CONVERT(DATE, ...)`
-- Replace `::FLOAT` cast with `CAST(... AS FLOAT)`
-
-**Option 3 — DB Browser for SQLite (visual interface):**
-Download free from [sqlitebrowser.org](https://sqlitebrowser.org), open the .db file, and run queries in the Execute SQL tab.
+Or use the free browser-based tool at **sqliteonline.com** — paste each file and click Run.
 
 ---
 
@@ -102,33 +104,35 @@ After running the full ETL pipeline:
 
 | Metric | Result |
 |--------|--------|
-| Clients migrated | 9 of 10 (1 excluded — invalid reference) |
-| Projects migrated | 12 of 13 (1 excluded — orphaned) |
-| Invoices migrated | 17 of 20 (2 excluded — orphaned/draft, 1 math error corrected) |
-| Invoice math errors corrected | 2 |
+| Clients migrated | 10 of 10 (orphaned reference excluded from source) |
+| Projects migrated | 12 of 13 (1 orphaned project excluded) |
+| Invoices migrated | 18 of 20 (1 orphaned + 1 draft excluded) |
+| Invoice math errors corrected | 2 (tax recalculated at 7.5%) |
 | Status values standardized | 16 variant values → 3 standard codes |
 | Date formats normalized | 3 formats → ISO standard (YYYY-MM-DD) |
-| Post-migration financial variance | $0.00 (after corrections) |
+| Post-migration financial variance | $0.00 |
+| Open AR in target system | $261,225 across 3 clients |
 
 ---
 
 ## Skills & Tools
 
-- **SQL** — DDL, DML, complex SELECT with JOINs, CASE expressions, aggregations, window functions
+- **SQL Server** — DDL, DML, JOINs, CASE expressions, aggregations, window functions, TRY_CONVERT, IDENTITY
+- **SSIS / SSRS** — hands-on experience from Colaberry SQL Server BI/EDW Developer certification
 - **ETL Concepts** — Extract, Transform, Load; source-to-target mapping; data cleansing
-- **Data Validation** — Pre- and post-migration reconciliation, record count and financial total verification
+- **Data Validation** — pre- and post-migration reconciliation, record count and financial total verification
 - **ERP Domain Knowledge** — Deltek Vision, Deltek Vantagepoint, billing types (T&M, Fixed Fee, Milestone, NTE), AR aging
-- **Data Quality** — Issue classification, exception logging, remediation documentation
-- **SSIS/SSRS** — Concepts applied here in SQL; hands-on experience from Colaberry SQL Server BI/EDW Developer certification
+- **Data Quality** — issue classification by severity, exception logging, remediation documentation
 
 ---
 
 ## About Me
 
-I'm a data conversion and ERP migration specialist with 8+ years of experience executing ETL processes across enterprise financial systems including Deltek Vantagepoint, Deltek Vision, and Workday Financials. I'm currently completing a B.S. in Management Information Systems at George Mason University (December 2026) and recently earned a SQL Server BI/EDW Developer certification through Colaberry School of Data Science & Analytics.
+Data conversion and ERP migration specialist with 8+ years of experience executing ETL processes across enterprise financial systems including Deltek Vantagepoint, Deltek Vision, and Workday Financials. Currently completing a B.S. in Management Information Systems at George Mason University (December 2026) and recently earned a SQL Server BI/EDW Developer certification through Colaberry School of Data Science & Analytics.
 
 📧 CarolWarner12@outlook.com  
-🔗 [LinkedIn](https://linkedin.com/in/carolwarner)
+🔗 [LinkedIn](https://linkedin.com/in/carolwarner)  
+💼 Open to data conversion, ETL, and ERP implementation roles — DC/Northern Virginia area, remote considered
 
 ---
 
